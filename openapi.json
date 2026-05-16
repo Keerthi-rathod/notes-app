@@ -1,0 +1,252 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Notes App API",
+    "version": "1.0.0",
+    "description": "Multi-user notes service. Users can register, authenticate, and create / read / update / delete / share their notes. Includes a custom Pin & Archive feature."
+  },
+  "servers": [
+    { "url": "/", "description": "Current deployment" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Credentials": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string", "minLength": 8, "maxLength": 128 }
+        }
+      },
+      "AccessToken": {
+        "type": "object",
+        "properties": {
+          "access_token": { "type": "string" }
+        }
+      },
+      "Note": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "title": { "type": "string" },
+          "content": { "type": "string" },
+          "is_pinned": { "type": "boolean" },
+          "is_archived": { "type": "boolean" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "NoteInput": {
+        "type": "object",
+        "required": ["title", "content"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "content": { "type": "string", "maxLength": 50000 }
+        }
+      },
+      "ShareInput": {
+        "type": "object",
+        "required": ["share_with_email"],
+        "properties": {
+          "share_with_email": { "type": "string", "format": "email" }
+        }
+      },
+      "FlagInput": {
+        "type": "object",
+        "required": ["value"],
+        "properties": {
+          "value": { "type": "boolean" }
+        }
+      },
+      "Message": {
+        "type": "object",
+        "properties": { "message": { "type": "string" } }
+      }
+    }
+  },
+  "paths": {
+    "/register": {
+      "post": {
+        "summary": "Register a new user",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Credentials" } } }
+        },
+        "responses": {
+          "201": { "description": "User created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Message" } } } },
+          "400": { "description": "Validation error" },
+          "409": { "description": "Email already in use" }
+        }
+      }
+    },
+    "/login": {
+      "post": {
+        "summary": "Log in and receive a JWT",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Credentials" } } }
+        },
+        "responses": {
+          "200": { "description": "Token issued", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AccessToken" } } } },
+          "401": { "description": "Invalid email or password" }
+        }
+      }
+    },
+    "/notes": {
+      "get": {
+        "summary": "List notes owned by or shared with the user",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "archived",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["true", "false", "all"] },
+            "description": "Filter by archived state. Defaults to false (only non-archived)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of notes",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Note" } }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid token" }
+        }
+      },
+      "post": {
+        "summary": "Create a note",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NoteInput" } } }
+        },
+        "responses": {
+          "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Note" } } } },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Missing or invalid token" }
+        }
+      }
+    },
+    "/notes/{id}": {
+      "parameters": [
+        { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+      ],
+      "get": {
+        "summary": "Get a note (must be owner or have it shared with you)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Note", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Note" } } } },
+          "401": { "description": "Missing or invalid token" },
+          "404": { "description": "Not found" }
+        }
+      },
+      "put": {
+        "summary": "Update a note (owner only)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NoteInput" } } }
+        },
+        "responses": {
+          "200": { "description": "Updated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Note" } } } },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Missing or invalid token" },
+          "403": { "description": "Not owner" },
+          "404": { "description": "Not found" }
+        }
+      },
+      "delete": {
+        "summary": "Delete a note (owner only)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "204": { "description": "Deleted" },
+          "401": { "description": "Missing or invalid token" },
+          "403": { "description": "Not owner" },
+          "404": { "description": "Not found" }
+        }
+      }
+    },
+    "/notes/{id}/share": {
+      "post": {
+        "summary": "Share a note with another user by email (owner only)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ShareInput" } } }
+        },
+        "responses": {
+          "200": { "description": "Shared", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Message" } } } },
+          "400": { "description": "Validation error / cannot share with self" },
+          "401": { "description": "Missing or invalid token" },
+          "403": { "description": "Not owner" },
+          "404": { "description": "Note or target user not found" }
+        }
+      }
+    },
+    "/notes/{id}/pin": {
+      "patch": {
+        "summary": "Pin or unpin a note (custom feature, owner only)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlagInput" } } }
+        },
+        "responses": {
+          "200": { "description": "Updated note", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Note" } } } },
+          "401": { "description": "Missing or invalid token" },
+          "404": { "description": "Not found or not owned" }
+        }
+      }
+    },
+    "/notes/{id}/archive": {
+      "patch": {
+        "summary": "Archive or unarchive a note (custom feature, owner only)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlagInput" } } }
+        },
+        "responses": {
+          "200": { "description": "Updated note", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Note" } } } },
+          "401": { "description": "Missing or invalid token" },
+          "404": { "description": "Not found or not owned" }
+        }
+      }
+    },
+    "/about": {
+      "get": {
+        "summary": "Author and custom-feature info",
+        "responses": {
+          "200": { "description": "About payload" }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "summary": "This OpenAPI specification",
+        "responses": {
+          "200": { "description": "OpenAPI 3.0 document" }
+        }
+      }
+    }
+  }
+}
