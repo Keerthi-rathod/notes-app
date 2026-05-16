@@ -2,6 +2,8 @@
 
 A multi-user notes service built with Node.js, Express, and Postgres. Exposes REST APIs for user registration, JWT-based authentication, full CRUD on notes, sharing notes with other users, and a custom Pin & Archive feature. Deployed on Vercel.
 
+**Live Link :** https://notes-app2-one.vercel.app/
+
 ## Tech stack
 
 | Layer | Choice |
